@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TerraBox — Симулятор Бога</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: rgba(16, 22, 34, 0.86);
+    --panel-border: rgba(255, 255, 255, 0.1);
+    --accent: #4da3ff;
+    --accent-2: #38d996;
+    --danger: #ff5c6c;
+    --warn: #ffb020;
+    --text: #eef3fb;
+    --muted: #93a3bd;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+  /* Top Bar */
+  .topbar {
+    position: fixed; top: 12px; left: 12px; right: 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    pointer-events: none; z-index: 10;
+  }
+  .pill-group {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--panel); backdrop-filter: blur(12px);
+    border: 1px solid var(--panel-border); border-radius: 14px;
+    padding: 6px 10px; pointer-events: auto; box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+  }
+  .stat { font-size: 12px; color: var(--muted); padding: 0 6px; white-space: nowrap; }
+  .stat b { color: var(--text); font-weight: 600; }
+
+  button {
+    background: rgba(255,255,255,0.06); color: var(--text);
+    border: 1px solid rgba(255,255,255,0.09); border-radius: 9px;
+    padding: 6px 10px; font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: all 0.14s ease; white-space: nowrap;
+  }
+  button:hover { background: rgba(255,255,255,0.13); transform: translateY(-1px); }
+  button.active {
+    background: var(--accent); color: #071222; border-color: var(--accent); font-weight: 700;
+  }
+  button.danger.active { background: var(--danger); color: #fff; border-color: var(--danger); }
+
+  /* Bottom Dock */
+  .dock-wrap {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    max-width: calc(100vw - 24px); z-index: 10; pointer-events: none;
+  }
+  .dock {
+    display: flex; flex-direction: column; gap: 8px;
+    background: var(--panel); backdrop-filter: blur(14px);
+    border: 1px solid var(--panel-border); border-radius: 18px;
+    padding: 10px 12px; pointer-events: auto; box-shadow: 0 12px 36px rgba(0,0,0,0.55);
+  }
+  .tabs { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+  .tools { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; align-items: center; }
+
+  .tool-btn {
+    display: flex; align-items: center; gap: 6px;
+    padding: 7px 11px; border-radius: 11px; font-size: 12px;
+  }
+  .swatch {
+    width: 12px; height: 12px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.35); flex-shrink: 0;
+  }
+
+  .brush-ctl {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--muted); padding: 0 6px;
+  }
+  input[type="range"] { accent-color: var(--accent); width: 76px; cursor: pointer; }
+
+  /* Inspector */
+  .inspector {
+    position: fixed; top: 66px; right: 12px; width: 270px;
+    background: var(--panel); backdrop-filter: blur(14px);
+    border: 1px solid var(--panel-border); border-radius: 16px;
+    padding: 14px; z-index: 12; display: none;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.5); font-size: 12.5px;
+  }
+  .inspector.open { display: block; }
+  .insp-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .insp-title { font-weight: 700; font-size: 14px; }
+  .insp-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .insp-row span:first-child { color: var(--muted); }
+  .bar { height: 7px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; margin-top: 4px; }
+  .bar > div { height: 100%; background: var(--accent-2); transition: width 0.15s; }
+
+  /* Event Toast */
+  .toast {
+    position: fixed; top: 66px; left: 50%; transform: translateX(-50%);
+    background: rgba(15, 23, 38, 0.9); border: 1px solid rgba(255,255,255,0.14);
+    padding: 6px 14px; border-radius: 99px; font-size: 12px;
+    color: var(--text); pointer-events: none; z-index: 9;
+    opacity: 0; transition: opacity 0.25s ease;
+  }
+  .toast.show { opacity: 1; }
+
+  .hint {
+    position: fixed; left: 12px; bottom: 14px;
+    font-size: 11px; color: var(--muted);
+    background: rgba(15,21,33,0.65); padding: 6px 10px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.06); pointer-events: none;
+  }
+  @media (max-width: 820px) { .hint { display: none; } }
+</style>
+</head>
+<body>
+
+<canvas id="world"></canvas>
+
+<div class="topbar">
+  <div class="pill-group">
+    <div class="stat">Год: <b id="stat-year">1</b></div>
+    <div class="stat">Сезон: <b id="stat-season">Весна</b></div>
+    <div class="stat">Жители: <b id="stat-pop">0</b></div>
+    <div class="stat">Деревни: <b id="stat-villages">0</b></div>
+    <div class="stat">Существа: <b id="stat-creatures">0</b></div>
+  </div>
+
+  <div class="pill-group">
+    <button id="btn-pause" title="Пауза (Space)">⏸ Пауза</button>
+    <button id="btn-s1" class="active">1x</button>
+    <button id="btn-s2">2x</button>
+    <button id="btn-s5">5x</button>
+    <button id="btn-new-world">🌍 Новый мир</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="inspector" id="inspector">
+  <div class="insp-head">
+    <div class="insp-title" id="insp-title">Инспектор</div>
+    <button id="insp-close" style="padding:3px 8px;">✕</button>
+  </div>
+  <div id="insp-body"></div>
+</div>
+
+<div class="hint">
+  ЛКМ: применить инструмент · ПКМ / колесо: камера и зум · WASD / стрелки: панорама
+</div>
+
+<div class="dock-wrap">
+  <div class="dock">
+    <div class="tabs" id="tabs">
+      <button class="active" data-tab="terrain">🏔 Рельеф</button>
+      <button data-tab="creatures">🧬 Существа</button>
+      <button data-tab="powers">⚡ Стихии</button>
+      <button data-tab="inspect">🔍 Инспектор</button>
+    </div>
+    <div class="tools" id="tools"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // === CONFIG & CONSTANTS ===
+  const COLS = 150;
+  const ROWS = 100;
+  const TILE = 16;
+
+  // Tiles: 0 deep water, 1 shallow water, 2 sand, 3 grass, 4 forest, 5 mountain, 6 snow
+  const TILE_META = {
+    0: { name: 'Глубокий океан', walk: false, baseColor: [18, 58, 118] },
+    1: { name: 'Отмель',          walk: false, baseColor: [36, 108, 178] },
+    2: { name: 'Песок',           walk: true,  baseColor: [219, 196, 132] },
+    3: { name: 'Луг',             walk: true,  baseColor: [74, 156, 72] },
+    4: { name: 'Лес',             walk: true,  baseColor: [42, 118, 54] },
+    5: { name: 'Горы',            walk: true,  baseColor: [122, 128, 138] },
+    6: { name: 'Снежные пики',    walk: true,  baseColor: [228, 236, 245] },
+  };
+
+  const FACTIONS = [
+    { name: 'Аврора', color: '#4da3ff' },
+    { name: 'Красная Заря', color: '#ff5c6c' },
+    { name: 'Изумруд', color: '#38d996' },
+    { name: 'Солнцесвет', color: '#ffb020' },
+  ];
+
+  const TOOLS_BY_TAB = {
+    terrain: [
+      { id: 'deep_water', label: 'Океан', color: '#123a76', tile: 0 },
+      { id: 'sand',       label: 'Песок', color: '#dbc484', tile: 2 },
+      { id: 'grass',      label: 'Луг',   color: '#4a9c48', tile: 3 },
+      { id: 'forest',     label: 'Лес',   color: '#2a7636', tile: 4 },
+      { id: 'mountain',   label: 'Гора',  color: '#7a808a', tile: 5 },
+    ],
+    creatures: [
+      { id: 'human',  label: 'Человек', color: '#ffd166', spawn: 'human' },
+      { id: 'deer',   label: 'Олень',   color: '#d99b66', spawn: 'deer' },
+      { id: 'wolf',   label: 'Волк',    color: '#9aa5b4', spawn: 'wolf' },
+      { id: 'dragon', label: 'Дракон',  color: '#ff4d4d', spawn: 'dragon' },
+    ],
+    powers: [
+      { id: 'lightning', label: 'Молния',    color: '#ffe066', power: 'lightning' },
+      { id: 'meteor',    label: 'Метеорит',  color: '#ff7b54', power: 'meteor' },
+      { id: 'fire',      label: 'Огонь',     color: '#ff5938', power: 'fire' },
+      { id: 'rain',      label: 'Дождь',     color: '#5cc8ff', power: 'rain' },
+      { id: 'bless',     label: 'Благодать', color: '#63e6be', power: 'bless' },
+    ],
+    inspect: [
+      { id: 'inspect', label: 'Осмотр / Выбрать', color: '#a5b4fc', inspect: true },
+    ]
+  };
+
+  // === NOISE HELPERS ===
+  function hash2(x, y, seed) {
+    let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
+    n = (n ^ (n >>> 13)) >>> 0;
+    n = Math.imul(n, 1274126177) >>> 0;
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  }
+
+  function smoothNoise(x, y, seed) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy, seed);
+    const b = hash2(ix + 1, iy, seed);
+    const c = hash2(ix, iy + 1, seed);
+    const d = hash2(ix + 1, iy + 1, seed);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  }
+
+  function fbm(x, y, seed, octaves = 4) {
+    let val = 0, amp = 0.5, freq = 1, norm = 0;
+    for (let i = 0; i < octaves; i++) {
+      val += smoothNoise(x * freq, y * freq, seed + i * 97) * amp;
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2.02;
+    }
+    return val / norm;
+  }
+
+  // === WORLD STATE ===
+  const canvas = document.getElementById('world');
+  const ctx = canvas.getContext('2d');
+
+  let world = {
+    seed: Math.floor(Math.random() * 100000),
+    tiles: new Uint8Array(COLS * ROWS),
+    fire: new Float32Array(COLS * ROWS),
+    moisture: new Float32Array(COLS * ROWS),
+    entities: [],
+    villages: [],
+    buildings: [],
+    particles: [],
+    clouds: [],
+    time: 0,
+    year: 1,
+    speed: 1,
+    paused: false,
+    nextId: 1,
+  };
+
+  let cam = { x: COLS * TILE * 0.5, y: ROWS * TILE * 0.5, zoom: 1 };
+  let activeTab = 'terrain';
+  let activeTool = TOOLS_BY_TAB.terrain[2];
+  let brushSize = 3;
+  let isPointerDown = false;
+  let pointerButton = 0;
+  let isPanning = false;
+  let lastMouse = { x: 0, y: 0 };
+  let hoverTile = { c: -1, r: -1 };
+  let selectedEntity = null;
+  let selectedVillage = null;
+  let keys = {};
+
+  function idx(c, r) { return r * COLS + c; }
+  function inBounds(c, r) { return c >= 0 && r >= 0 && c < COLS && r < ROWS; }
+  function rand(min, max) { return min + Math.random() * (max - min); }
+  function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
+  function dist(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  // === WORLD GENERATION ===
+  function generateWorld() {
+    world.seed = Math.floor(Math.random() * 999999);
+    world.tiles = new Uint8Array(COLS * ROWS);
+    world.fire = new Float32Array(COLS * ROWS);
+    world.moisture = new Float32Array(COLS * ROWS);
+    world.entities = [];
+    world.villages = [];
+    world.buildings = [];
+    world.particles = [];
+    world.time = 0;
+    world.year = 1;
+    selectedEntity = null;
+    selectedVillage = null;
+    updateInspector();
+
+    // Generate 2-3 island centers for natural archipelago feel
+    const islands = [
+      { cx: COLS * 0.35, cy: ROWS * 0.48, rad: Math.min(COLS, ROWS) * 0.42 },
+      { cx: COLS * 0.72, cy: ROWS * 0.52, rad: Math.min(COLS, ROWS) * 0.36 },
+    ];
+
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const n = fbm(c * 0.065, r * 0.065, world.seed, 4);
+        let islandBoost = 0;
+        for (const isl of islands) {
+          const d = Math.hypot(c - isl.cx, r - isl.cy) / isl.rad;
+          islandBoost = Math.max(islandBoost, Math.max(0, 1 - d * d));
+        }
+        const h = n * 0.65 + islandBoost * 0.55;
+        let t = 0;
+        if (h < 0.36) t = 0;
+        else if (h < 0.43) t = 1;
+        else if (h < 0.48) t = 2;
+        else if (h < 0.65) t = Math.random() < 0.36 ? 4 : 3;
+        else if (h < 0.78) t = 5;
+        else t = 6;
+
+        world.tiles[idx(c, r)] = t;
+        world.moisture[idx(c, r)] = t <= 1 ? 1 : rand(0.2, 0.7);
+      }
+    }
+
+    // Clouds
+    world.clouds = Array.from({ length: 14 }, () => ({
+      x: rand(0, COLS * TILE),
+      y: rand(0, ROWS * TILE),
+      w: rand(90, 210),
+      h: rand(40, 85),
+      vx: rand(6, 16),
+      alpha: rand(0.08, 0.17),
+    }));
+
+    // Seed initial wildlife & a couple of starter humans
+    for (let i = 0; i < 14; i++) spawnCreature('deer');
+    for (let i = 0; i < 5; i++) spawnCreature('wolf');
+    for (let i = 0; i < 6; i++) spawnCreature('human');
+
+    cam.x = COLS * TILE * 0.5;
+    cam.y = ROWS * TILE * 0.5;
+    cam.zoom = Math.min(window.innerWidth / (COLS * TILE * 0.85), window.innerHeight / (ROWS * TILE * 0.85));
+    cam.zoom = Math.max(0.55, Math.min(1.6, cam.zoom));
+    showToast('Новый мир создан!');
+  }
+
+  // === ENTITIES, BUILDINGS, VILLAGES ===
+  function findWalkableTile() {
+    for (let attempt = 0; attempt < 250; attempt++) {
+      const c = randInt(4, COLS - 5);
+      const r = randInt(4, ROWS - 5);
+      if (TILE_META[world.tiles[idx(c, r)]].walk) return { c, r };
+    }
+    return { c: Math.floor(COLS / 2), r: Math.floor(ROWS / 2) };
+  }
+
+  function spawnCreature(kind, wx, wy, factionId = null) {
+    let pos;
+    if (wx !== undefined && wy !== undefined) {
+      const c = Math.floor(wx / TILE), r = Math.floor(wy / TILE);
+      if (!inBounds(c, r)) return null;
+      if (kind !== 'dragon' && !TILE_META[world.tiles[idx(c, r)]].walk) return null;
+      pos = { x: wx, y: wy };
+    } else {
+      const t = findWalkableTile();
+      pos = { x: (t.c + 0.5) * TILE, y: (t.r + 0.5) * TILE };
+    }
+
+    let fId = factionId;
+    if (kind === 'human' && fId === null) {
+      // Join nearby village or pick a faction
+      const nearV = findNearestVillage(pos.x, pos.y, 180);
+      fId = nearV ? nearV.factionId : randInt(0, FACTIONS.length - 1);
+    }
+
+    const stats = {
+      human:  { hp: 100, speed: 34, radius: 4.5, dmg: 12, role: 'Поселенец' },
+      deer:   { hp: 45,  speed: 42, radius: 4.2, dmg: 2,  role: 'Травоядное' },
+      wolf:   { hp: 70,  speed: 52, radius: 4.8, dmg: 14, role: 'Хищник' },
+      dragon: { hp: 420, speed: 46, radius: 9.5, dmg: 45, role: 'Дракон' },
+    }[kind];
+
+    const ent = {
+      id: world.nextId++,
+      kind,
+      x: pos.x,
+      y: pos.y,
+      vx: 0,
+      vy: 0,
+      hp: stats.hp,
+      maxHp: stats.hp,
+      speed: stats.speed,
+      radius: stats.radius,
+      dmg: stats.dmg,
+      role: stats.role,
+      age: 0,
+      hunger: 0,
+      factionId: fId,
+      villageId: null,
+      targetX: pos.x + rand(-40, 40),
+      targetY: pos.y + rand(-40, 40),
+      aiTimer: rand(0, 1.5),
+      atkCd: 0,
+      blessed: 0,
+    };
+
+    if (kind === 'human') {
+      ensureVillageForHuman(ent);
+    }
+
+    world.entities.push(ent);
+    return ent;
+  }
+
+  function findNearestVillage(x, y, maxDist = Infinity) {
+    let best = null, bestD = maxDist;
+    for (const v of world.villages) {
+      const d = dist(x, y, v.x, v.y);
+      if (d < bestD) { bestD = d; best = v; }
+    }
+    return best;
+  }
+
+  function ensureVillageForHuman(ent) {
+    const near = findNearestVillage(ent.x, ent.y, 150);
+    if (near) {
+      ent.villageId = near.id;
+      ent.factionId = near.factionId;
+      return near;
+    }
+    // Create new village if far from others
+    if (findNearestVillage(ent.x, ent.y, 110)) return null;
+    const f = FACTIONS[ent.factionId ?? randInt(0, FACTIONS.length - 1)];
+    const v = {
+      id: world.nextId++,
+      name: `${f.name}-${randInt(10, 99)}`,
+      factionId: FACTIONS.indexOf(f),
+      x: ent.x,
+      y: ent.y,
+      wood: 25,
+      stone: 10,
+      food: 25,
+      level: 1,
+    };
+    world.villages.push(v);
+    world.buildings.push({
+      id: world.nextId++,
+      villageId: v.id,
+      kind: 'hall',
+      x: v.x,
+      y: v.y,
+      hp: 300,
+      maxHp: 300,
+    });
+    ent.villageId = v.id;
+    showToast(`Основана деревня «${v.name}»!`);
+    return v;
+  }
+
+  function tryBuildForVillage(v) {
+    const vBuildings = world.buildings.filter(b => b.villageId === v.id);
+    const maxHouses = 2 + v.level * 2;
+    const houses = vBuildings.filter(b => b.kind === 'house').length;
+    if (houses < maxHouses && v.wood >= 20) {
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const ang = rand(0, Math.PI * 2);
+        const rad = rand(22, 68 + v.level * 12);
+        const bx = v.x + Math.cos(ang) * rad;
+        const by = v.y + Math.sin(ang) * rad;
+        const c = Math.floor(bx / TILE), r = Math.floor(by / TILE);
+        if (!inBounds(c, r) || !TILE_META[world.tiles[idx(c, r)]].walk) continue;
+        if (world.buildings.some(b => dist(b.x, b.y, bx, by) < 18)) continue;
+        v.wood -= 20;
+        world.buildings.push({
+          id: world.nextId++,
+          villageId: v.id,
+          kind: 'house',
+          x: bx,
+          y: by,
+          hp: 140,
+          maxHp: 140,
+        });
+        if (houses + 1 >= v.level * 3) v.level++;
+        break;
+      }
+    }
+  }
+
+  // === GOD POWERS & TERRAIN ===
+  function applyToolAt(wx, wy, dt = 0.016) {
+    const c = Math.floor(wx / TILE);
+    const r = Math.floor(wy / TILE);
+    if (!inBounds(c, r)) return;
+
+    if (activeTool.inspect) {
+      // Pick closest entity or village
+      let hitEnt = null, bestD = 18 / cam.zoom;
+      for (const e of world.entities) {
+        const d = dist(wx, wy, e.x, e.y);
+        if (d < bestD) { bestD = d; hitEnt = e; }
+      }
+      if (hitEnt) {
+        selectedEntity = hitEnt;
+        selectedVillage = null;
+        updateInspector();
+        return;
+      }
+      const nearV = findNearestVillage(wx, wy, 26);
+      if (nearV) {
+        selectedVillage = nearV;
+        selectedEntity = null;
+        updateInspector();
+      }
+      return;
+    }
+
+    if (activeTool.tile !== undefined) {
+      const rad = brushSize;
+      for (let dr = -rad; dr <= rad; dr++) {
+        for (let dc = -rad; dc <= rad; dc++) {
+          if (dc * dc + dr * dr > rad * rad + 0.4) continue;
+          const nc = c + dc, nr = r + dr;
+          if (!inBounds(nc, nr)) continue;
+          const i = idx(nc, nr);
+          let targetTile = activeTool.tile;
+          // Natural shoreline when placing land
+          if (targetTile >= 2 && world.tiles[i] === 0 && Math.hypot(dc, dr) > rad - 0.8) {
+            targetTile = 1;
+          }
+          world.tiles[i] = targetTile;
+          if (targetTile === 3 || targetTile === 4) world.moisture[i] = Math.min(1, world.moisture[i] + 0.15);
+        }
+      }
+      return;
+    }
+
+    if (activeTool.spawn) {
+      if (Math.random() < 0.45 || !isPointerDown) {
+        spawnCreature(activeTool.spawn, wx + rand(-6, 6), wy + rand(-6, 6));
+      }
+      return;
+    }
+
+    if (

@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STRANGER HAWKINS // Пиксельный шутер</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #07050c;
+      overflow: hidden;
+      font-family: "Courier New", Courier, monospace;
+      color: #f4f1ff;
+    }
+
+    #game-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, #18091a 0%, #06040a 78%);
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      cursor: crosshair;
+    }
+
+    /* Ретро-сканлайны и лёгкая виньетка поверх экрана */
+    .crt-overlay {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      background:
+        repeating-linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.025) 0px,
+          rgba(255, 255, 255, 0.025) 1px,
+          transparent 2px,
+          transparent 4px
+        ),
+        radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.68) 100%);
+      z-index: 5;
+    }
+
+    .hud {
+      pointer-events: none;
+      position: fixed;
+      top: 16px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      z-index: 10;
+      text-shadow: 0 0 8px rgba(255, 45, 85, 0.75);
+    }
+
+    .hud-panel {
+      background: rgba(14, 7, 22, 0.72);
+      border: 1px solid rgba(255, 55, 95, 0.45);
+      box-shadow: 0 0 14px rgba(255, 45, 95, 0.2), inset 0 0 12px rgba(255, 45, 95, 0.08);
+      padding: 10px 14px;
+      border-radius: 4px;
+      backdrop-filter: blur(3px);
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 13px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+
+    .stat-val {
+      color: #ff4d79;
+      font-weight: bold;
+      font-size: 15px;
+    }
+
+    .stat-cyan {
+      color: #5cf2ff;
+      text-shadow: 0 0 8px rgba(92, 242, 255, 0.75);
+    }
+
+    .bar-wrap {
+      margin-top: 7px;
+      width: 210px;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 80, 120, 0.5);
+      overflow: hidden;
+    }
+
+    .bar-fill-hp {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #ff1e56, #ff6b8b);
+      box-shadow: 0 0 10px #ff2a6d;
+      transition: width 0.12s linear;
+    }
+
+    .bar-fill-pulse {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #00b4d8, #90e0ef);
+      box-shadow: 0 0 10px #48cae4;
+      transition: width 0.08s linear;
+    }
+
+    .controls-hint {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      font-size: 12px;
+      letter-spacing: 1px;
+      color: rgba(235, 226, 255, 0.72);
+      background: rgba(10, 5, 16, 0.68);
+      border: 1px solid rgba(140, 90, 255, 0.3);
+      padding: 6px 14px;
+      border-radius: 4px;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    #overlay-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 3, 12, 0.78);
+      backdrop-filter: blur(2px);
+    }
+
+    .card {
+      max-width: 540px;
+      width: calc(100% - 32px);
+      padding: 28px 30px;
+      background: rgba(15, 7, 25, 0.92);
+      border: 1.5px solid #ff2e63;
+      box-shadow: 0 0 28px rgba(255, 46, 99, 0.35), inset 0 0 20px rgba(92, 242, 255, 0.08);
+      border-radius: 6px;
+      text-align: center;
+    }
+
+    .neon-title {
+      font-size: 28px;
+      font-weight: bold;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: #fff;
+      text-shadow:
+        0 0 7px #ff2e63,
+        0 0 18px #ff2e63,
+        0 0 36px rgba(255, 46, 99, 0.8);
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      letter-spacing: 2px;
+      color: #6df5ff;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+
+    .desc {
+      font-size: 14px;
+      line-height: 1.6;
+      color: #dfd8f2;
+      margin-bottom: 22px;
+    }
+
+    .btn-play {
+      background: linear-gradient(90deg, #ff1e56, #b5179e);
+      color: #fff;
+      border: 1px solid #ff85a1;
+      padding: 12px 28px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: bold;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      border-radius: 4px;
+      cursor: pointer;
+      box-shadow: 0 0 18px rgba(255, 30, 86, 0.65);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .btn-play:hover {
+      transform: translateY(-1px) scale(1.02);
+      box-shadow: 0 0 26px rgba(255, 70, 120, 0.95);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrap">
+    <canvas id="game"></canvas>
+    <div class="crt-overlay"></div>
+
+    <div class="hud">
+      <div class="hud-panel">
+        <div class="hud-row">
+          <span>ЦЕЛОСТНОСТЬ</span>
+          <span id="hp-text" class="stat-val">100</span>
+        </div>
+        <div class="bar-wrap"><div id="hp-bar" class="bar-fill-hp"></div></div>
+
+        <div class="hud-row" style="margin-top: 8px;">
+          <span>СВЕТОВОЙ ИМПУЛЬС</span>
+          <span id="pulse-text" class="stat-cyan">100%</span>
+        </div>
+        <div class="bar-wrap"><div id="pulse-bar" class="bar-fill-pulse"></div></div>
+      </div>
+
+      <div class="hud-panel" style="text-align: right;">
+        <div class="hud-row" style="justify-content: flex-end;">
+          <span>ВОЛНА</span>
+          <span id="wave-text" class="stat-cyan">1</span>
+          <span>СЧЁТ</span>
+          <span id="score-text" class="stat-val">0</span>
+          <span>РЕКОРД</span>
+          <span id="best-text" class="stat-val">0</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls-hint">
+      WASD / СТРЕЛКИ — ДВИЖЕНИЕ &nbsp;|&nbsp; МЫШЬ — ПРИЦЕЛ И ВЫСТРЕЛ &nbsp;|&nbsp; SHIFT / ПКМ — СВЕТОВОЙ ИМПУЛЬС &nbsp;|&nbsp; P — ПАУЗА
+    </div>
+
+    <div id="overlay-screen">
+      <div class="card">
+        <div class="neon-title">HAWKINS RIFT</div>
+        <div class="subtitle">Хроники Изнанки // Пиксельный шутер</div>
+        <p class="desc">
+          Разломы в Хоукинсе расширяются. Удерживайте периметр от Демогоргонов, летучих тварей и прыгунов Изнанки.
+          Используйте <b>Световой импульс</b> (ПКМ или <b>Shift</b>), чтобы отбросить тварей и осветить тень.
+        </p>
+        <button id="start-btn" class="btn-play">Войти в разлом</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+
+      // Внутреннее низкое разрешение для честной пиксельной графики
+      const PIXEL_W = 480;
+      const PIXEL_H = 270;
+      canvas.width = PIXEL_W;
+      canvas.height = PIXEL_H;
+      ctx.imageSmoothingEnabled = false;
+
+      // Оффскрин-буфер для теней, чтобы тени не наслаивались друг на друга с двойным затемнением
+      const shadowCanvas = document.createElement("canvas");
+      shadowCanvas.width = PIXEL_W;
+      shadowCanvas.height = PIXEL_H;
+      const sctx = shadowCanvas.getContext("2d");
+      sctx.imageSmoothingEnabled = false;
+
+      // HUD элементы
+      const hpText = document.getElementById("hp-text");
+      const hpBar = document.getElementById("hp-bar");
+      const pulseText = document.getElementById("pulse-text");
+      const pulseBar = document.getElementById("pulse-bar");
+      const waveText = document.getElementById("wave-text");
+      const scoreText = document.getElementById("score-text");
+      const bestText = document.getElementById("best-text");
+      const overlay = document.getElementById("overlay-screen");
+      const startBtn = document.getElementById("start-btn");
+
+      let bestScore = Number(localStorage.getItem("hawkins_rift_best") || 0);
+      bestText.textContent = bestScore;
+
+      // Состояние игры
+      let state = "menu"; // "menu" | "playing" | "paused" | "gameover"
+      let time = 0;
+      let score = 0;
+      let wave = 1;
+      let waveKills = 0;
+      let waveTarget = 8;
+      let screenShake = 0;
+      let hitFlash = 0;
+      let pulseWaveAnim = null;
+
+      // Ввод
+      const keys = new Set();
+      const mouse = {
+        x: PIXEL_W * 0.65,
+        y: PIXEL_H * 0.5,
+        down: false
+      };
+
+      // Игрок
+      const player = {
+        x: PIXEL_W / 2,
+        y: PIXEL_H / 2,
+        r: 7,
+        speed: 108,
+        hp: 100,
+        maxHp: 100,
+        pulse: 100,
+        maxPulse: 100,
+        fireCooldown: 0,
+        invulnTimer: 0,
+        aimAngle: 0
+      };
+
+      let bullets = [];
+      let enemies = [];
+      let particles = [];
+      let pickups = [];
+      let rifts = [];
+      let spores = [];
+      let spawnTimer = 0;
+
+      // Генерация атмосферных спор Изнанки
+      function initSpores() {
+        spores = [];
+        for (let i = 0; i < 65; i++) {
+          spores.push({
+            x: Math.random() * PIXEL_W,
+            y: Math.random() * PIXEL_H,
+            vx: (Math.random() - 0.5) * 10,
+            vy: -4 - Math.random() * 12,
+            size: Math.random() < 0.35 ? 2 : 1,
+            alpha: 0.25 + Math.random() * 0.55,
+            phase: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      // Генерация пульсирующих разломов на арене
+      function initRifts() {
+        rifts = [
+          { x: 95, y: 72, r: 14, phase: 0.2 },
+          { x: PIXEL_W - 95, y: 76, r: 12, phase: 1.7 },
+          { x: 110, y: PIXEL_H - 68, r: 13, phase: 3.1 },
+          { x: PIXEL_W - 105, y: PIXEL_H - 70, r: 15, phase: 4.5 }
+        ];
+      }
+
+      function resetGame() {
+        score = 0;
+        wave = 1;
+        waveKills = 0;
+        waveTarget = 8;
+        screenShake = 0;
+        hitFlash = 0;
+        pulseWaveAnim = null;
+
+        player.x = PIXEL_W / 2;
+        player.y = PIXEL_H / 2;
+        player.hp = 100;
+        player.pulse = 100;
+        player.fireCooldown = 0;
+        player.invulnTimer = 0;
+
+        bullets = [];
+        enemies = [];
+        particles = [];
+        pickups = [];
+        spawnTimer = 0.4;
+
+        initSpores();
+        initRifts();
+        updateHud();
+      }
+
+      function updateHud() {
+        const hpPct = Math.max(0, (player.hp / player.maxHp) * 100);
+        const pulsePct = Math.max(0, (player.pulse / player.maxPulse) * 100);
+        hpText.textContent = Math.ceil(player.hp);
+        hpBar.style.width = hpPct + "%";
+
+        pulseText.textContent = Math.floor(pulsePct) + "%";
+        pulseBar.style.width = pulsePct + "%";
+
+        waveText.textContent = wave;
+        scoreText.textContent = score;
+        if (score > bestScore) {
+          bestScore = score;
+          localStorage.setItem("hawkins_rift_best", String(bestScore));
+        }
+        bestText.textContent = bestScore;
+      }
+
+      // Координаты мыши в пиксельном пространстве
+      function updateMousePos(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const nx = (clientX - rect.left) / rect.width;
+        const ny = (clientY - rect.top) / rect.height;
+        mouse.x = Math.max(0, Math.min(PIXEL_W, nx * PIXEL_W));
+        mouse.y = Math.max(0, Math.min(PIXEL_H, ny * PIXEL_H));
+      }
+
+      window.addEventListener("mousemove", (e) => {
+        updateMousePos(e.clientX, e.clientY);
+      });
+
+      canvas.addEventListener("mousedown", (e) => {
+        updateMousePos(e.clientX, e.clientY);
+        if (state !== "playing") return;
+        if (e.button === 0) {
+          mouse.down = true;
+        } else if (e.button === 2) {
+          triggerLightPulse();
+        }
+      });
+
+      window.addEventListener("mouseup", (e) => {
+        if (e.button === 0) mouse.down = false;
+      });
+
+      canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      window.addEventListener("keydown", (e) => {
+        const k = e.key.toLowerCase();
+        if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) {
+          e.preventDefault();
+        }
+        keys.add(k);
+
+        if (e.key === "Shift" && state === "playing") {
+          triggerLightPulse();
+        }
+        if (k === "p" && (state === "playing" || state === "paused")) {
+          state = state === "playing" ? "paused" : "playing";
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        keys.delete(e.key.toLowerCase());
+      });
+
+      startBtn.addEventListener("click", () => {
+        resetGame();
+        state = "playing";
+        overlay.classList.add("hidden");
+      });
+
+      // Световой импульс: отбрасывает врагов, наносит урон и создаёт яркую вспышку
+      function triggerLightPulse() {
+        if (player.pulse < 35 || state !== "playing") return;
+        player.pulse = Math.max(0, player.pulse - 35);
+        screenShake = Math.max(screenShake, 5);
+        pulseWaveAnim = {
+          x: player.x,
+          y: player.y,
+          radius: 8,
+          maxRadius: 115,
+          alpha: 1
+        };
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const en = enemies[i];
+          const dx = en.x - player.x;
+          const dy = en.y - player.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          if (dist < 115) {
+            const falloff = 1 - dist / 115;
+            en.hp -= 18 + falloff * 22;
+            en.knockVx = (dx / dist) * (170 * falloff + 50);
+            en.knockVy = (dy / dist) * (170 * falloff + 50);
+            en.flashTimer = 0.14;
+            spawnBurst(en.x, en.y, "#6df5ff", 7, 65);
+            if (en.hp <= 0) {
+              killEnemy(i);
+            }
+          }
+        }
+        updateHud();
+      }
+
+      function spawnBurst(x, y, color, count, speedMax) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 12 + Math.random() * speedMax;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            size: Math.random() < 0.45 ? 2 : 1,
+            color,
+            life: 0.25 + Math.random() * 0.35,
+            maxLife: 0.6
+          });
+        }
+      }
+
+      function spawnEnemy() {
+        const rift = rifts[Math.floor(Math.random() * rifts.length)];
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 6 + Math.random() * 10;
+        const x = Math.max(16, Math.min(PIXEL_W - 16, rift.x + Math.cos(ang) * dist));
+        const y = Math.max(16, Math.min(PIXEL_H - 16, rift.y + Math.sin(ang) * dist));
+
+        const roll = Math.random();
+        let kind = "bat";
+        if (wave >= 2 && roll > 0.58) kind = "demogorgon";
+        if (wave >= 3 && roll > 0.84) kind = "stalker";
+
+        const scaleHp = 1 + (wave - 1) * 0.18;
+        if (kind === "bat") {
+          enemies.push({
+            kind,
+            x, y,
+            r: 5,
+            hp: Math.round(18 * scaleHp),
+            speed: 44 + wave * 2.2,
+            dmg: 9,
+            pts: 100,
+            phase: Math.random() * 10,
+            knockVx: 0,
+            knockVy: 0,
+            flashTimer: 0
+          });
+        } else if (kind === "demogorgon") {
+          enemies.push({
+            kind,
+            x, y,
+            r: 7,
+            hp: Math.round(38 * scaleHp),
+            speed: 34 + wave * 1.6,
+            dmg: 16,
+            pts: 220,
+            phase: Math.random() * 10,
+            dashTimer: 1.5 + Math.random() * 2,
+            knockVx: 0,
+            knockVy: 0,
+            flashTimer: 0
+          });
+        } else {
+          enemies.push({
+            kind,
+            x, y,
+            r: 9,
+            hp: Math.round(75 * scaleHp),
+            speed: 22 + wave * 1.1,
+            dmg: 22,
+            pts: 380,
+            phase: Math.random() * 10,
+            knockVx: 0,
+            knockVy: 0,
+            flashTimer: 0
+          });
+        }
+
+        spawnBurst(x, y, "#ff2e63", 8, 45);
+      }
+
+      function killEnemy(index) {
+        const en = enemies[index];
+        score += en.pts * wave;
+        waveKills++;
+
+        const color = en.kind === "stalker" ? "#c77dff" : en.kind === "demogorgon" ? "#ff2e63" : "#ff758f";
+        spawnBurst(en.x, en.y, color, 14, 85);
+        screenShake = Math.max(screenShake, en.kind === "stalker" ? 4 : 2);
+
+        // Шанс выпадения капсулы восстановления/импульса
+        if (Math.random() < 0.22) {
+          pickups.push({
+            x: en.x,
+            y: en.y,
+            type: Math.random() < 0.55 ? "pulse" : "heal",
+            life: 9,
+            phase: Math.random() * 6
+          });
+        }
+
+        enemies.splice(index, 1);
+
+        if (waveKills >= waveTarget) {
+          wave++;
+          waveKills = 0;
+          waveTarget = Math.round(waveTarget * 1.28 + 3);
+          player.hp = Math.min(player.maxHp, player.hp + 15);
+          player.pulse = Math.min(player.maxPulse, player.pulse + 35);
+        }
+
+        updateHud();
+      }
+
+      function shoot() {
+        if (player.fireCooldown > 0) return;
+        player.fireCooldown = 0.13;
+
+        const ang = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+        player.aimAngle = ang;
+
+        const muzzleX = player.x + Math.cos(ang) * 9;
+        const muzzleY = player.y + Math.sin(ang) * 9;
+
+        bullets.push({
+          x: muzzleX,
+          y: muzzleY,
+          vx: Math.cos(ang) * 260,
+          vy: Math.sin(ang) * 260,
+          dmg: 13,
+          life: 1.15
+        });
+
+        spawnBurst(muzzleX, muzzleY, "#5cf2ff", 3, 35);
+      }
+
+      function update(dt) {
+        time += dt;
+
+        // Обновление спор Изнанки всегда (и в меню)
+        for (const sp of spores) {
+          sp.x += (sp.vx + Math.sin(time * 1.4 + sp.phase) * 6) * dt;
+          sp.y += sp.vy * dt;
+          if (sp.y < -4) {
+            sp.y = PIXEL_H + 4;
+            sp.x = Math.random() * PIXEL_W;
+          }
+          if (sp.x < -4) sp.x = PIXEL_W + 4;
+          if (sp.x > PIXEL_W + 4) sp.x = -4;
+        }
+
+        if (state !== "playing") return;
+
+        if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 18);
+        if (hitFlash > 0) hitFlash = Math.max(0, hitFlash - dt * 3.5);
+        if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+        if (player.fireCooldown > 0) player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+
+        // Регенерация светового импульса
+        player.pulse = Math.min(player.maxPulse, player.pulse + dt * 11);
+
+        // Движение игрока
+        let mx = 0;
+        let my = 0;
+        if (keys.has("w") || keys.has("arrowup")) my -= 1;
+        if (keys.has("s") || keys.has("arrowdown")) my += 1;
+        if (keys.has("a") || keys.has("arrowleft")) mx -= 1;
+        if (keys.has("d") || keys.has("arrowright")) mx += 1;
+
+        if (mx !== 0 || my !== 0) {
+          const len = Math.hypot(mx, my);
+          mx /= len;
+          my /= len;
+          player.x += mx * player.speed * dt;
+          player.y += my * player.speed * dt;
+          player.x = Math.max(12, Math.min(PIXEL_W - 12, player.x));
+          player.y = Math.max(12, Math.min(PIXEL_H - 12, player.y));
+        }
+
+        player.aimAngle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+
+        if (mouse.down || keys.has(" ")) {
+          shoot();
+        }
+
+        // Анимация волны светового импульса
+        if (pulseWaveAnim) {
+          pulseWaveAnim.radius += 260 * dt;
+          pulseWaveAnim.alpha = Math.max(0, 1 - pulseWaveAnim.radius / pulseWaveAnim.maxRadius);
+          if (pulseWaveAnim.radius >= pulseWaveAnim.maxRadius) {
+            pulseWaveAnim = null;
+          }
+        }
+
+        // Спавн врагов
+        spawnTimer -= dt;
+        const maxEnemies = 10 + wave * 3;
+        if (spawnTimer <= 0 && enemies.length < maxEnemies) {
+          spawnEnemy();
+          spawnTimer = Math.max(0.32, 1.35 - wave * 0.08);
+        }
+
+        // Пули
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const b = bullets[i];
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          b.life -= dt;
+
+          if (b.life <= 0 || b.x < 0 || b.x > PIXEL_W || b.y < 0 || b.y > PIXEL_H) {
+            bullets.splice(i, 1);
+            continue;
+          }
+
+          let hit = false;
+          for (let j = enemies.length - 1; j >= 0; j--) {
+            const en = enemies[j];
+            if (Math.hypot(b.x - en.x, b.y - en.y) <= en.r + 2) {
+              en.hp -= b.dmg;
+              en.flashTimer = 0.08;
+              const bLen = Math.hypot(b.vx, b.vy) || 1;
+              en.knockVx += (b.vx / bLen) * 32;
+              en.knockVy += (b.vy / bLen) * 32;
+              spawnBurst(b.x, b.y, "#5cf2ff", 4, 50);
+              hit = true;
+              if (en.hp <= 0) {
+                killEnemy(j);
+              }
+              break;
+            }
+          }
+          if (hit) bullets.splice(i, 1);
+        }
+
+        // Враги
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const en = enemies[i];
+          if (en.flashTimer > 0) en.flashTimer = Math.max(0, en.flashTimer - dt);
+
+          const dx = player.x - en.x;
+          const dy = player.y - en.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const nx = dx / dist;
+          const ny = dy / dist;
+
+          let vx = nx * en.speed;
+          let vy = ny * en.speed;
+
+          if (en.kind === "bat") {
+            const perpX = -ny;
+            const perpY = nx;
+            const zig = Math.sin(time * 7 + en.phase) * 28;
+            vx += perpX * zig;
+            vy += perpY * zig;
+          } else if (en.kind === "demogorgon") {
+            en.dashTimer -= dt;
+            if (en.dashTimer <= 0 && dist < 130) {
+              en.knockVx += nx * 135;
+              en.knockVy += ny * 135;
+              en.dashTimer = 2.4 + Math.random() * 1.4;
+              spawnBurst(en.x, en.y, "#ff2e63", 5, 45);
+            }
+          }
+
+          en.x += (vx + en.knockVx) * dt;
+          en.y += (vy + en.knockVy) * dt;
+          en.knockVx *= Math.pow(0.06, dt);
+          en.knockVy *= Math.pow(0.06, dt);
+
+          // Столкновение с игроком
+          if (dist < en.r + player.r - 1 && player.invulnTimer <= 0) {
+            player.hp = Math.max(0, player.hp - en.dmg);
+            player.invulnTimer = 0.65;
+            hitFlash = 0.75;
+            screenShake = 6;
+            en.knockVx = -nx * 95;
+            en.knockVy = -ny * 95;
+            spawnBurst(player.x, player.y, "#ff1e56", 12, 75);
+            updateHud();
+
+            if (player.hp <= 0) {
+              state = "gameover";
+              overlay.classList.remove("hidden");
+              overlay.querySelector(".neon-title").textContent = "ПОГЛОЩЁН ИЗНАНКОЙ";
+              overlay.querySelector(".subtitle").textContent = `ВОЛНА ${wave} // СЧЁТ ${score}`;
+              overlay.querySelector(".desc").innerHTML =
+                `Тьма сомкнулась над Хоукинсом. Ваш лучший результат: <b>${bestScore}</b> очков.`;
+              startBtn.textContent = "Повторить вылазку";
+              return;
+            }
+          }
+        }
+
+        // Подбираемые капсулы
+        for (let i = pickups.length - 1; i >= 0; i--) {
+          const p = pickups[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            pickups.splice(i, 1);
+            continue;
+          }
+          if (Math.hypot(player.x - p.x, player.y - p.y) <= player.r + 6) {
+            if (p.type === "heal") {
+              player.hp = Math.min(player.maxHp, player.hp + 22);
+              spawnBurst(p.x, p.y, "#ff4d79", 10, 55);
+            } else {
+              player.pulse = Math.min(player.maxPulse, player.pulse + 45);
+              spawnBurst(p.x, p.y, "#5cf2ff", 10, 55);
+            }
+            updateHud();
+            pickups.splice(i, 1);
+          }
+        }
+
+        // Частицы
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vx *= Math.pow(0.15, dt);
+          pt.vy *= Math.pow(0.15, dt);
+          pt.life -= dt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+
+        updateHud();
+      }
+
+      // Отри

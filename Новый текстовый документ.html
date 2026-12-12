@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Mini WorldBox — Симулятор Бога</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  body { background: #121418; color: #e0e6ed; overflow: hidden; display: flex; flex-direction: column; height: 100vh; }
+
+  /* Верхняя панель */
+  #top-bar {
+    height: 44px; background: #1e2229; border-bottom: 1px solid #2f3542;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 15px; z-index: 10;
+  }
+  .stats { display: flex; gap: 18px; font-size: 13px; }
+  .stat-badge { background: #282d37; padding: 4px 10px; border-radius: 6px; border: 1px solid #373e4c; }
+  .controls { display: flex; gap: 6px; align-items: center; }
+  button {
+    background: #2f3640; color: #f5f6fa; border: 1px solid #404b5a; padding: 5px 10px;
+    border-radius: 5px; cursor: pointer; font-size: 12px; transition: 0.15s;
+  }
+  button:hover { background: #3d4653; }
+  button.active { background: #e67e22; border-color: #f39c12; color: #fff; font-weight: bold; }
+  button.speed-btn.active { background: #27ae60; border-color: #2ecc71; }
+  button.new-world { background: #2980b9; border-color: #3498db; margin-left: 10px; }
+  button.new-world:hover { background: #3498db; }
+
+  /* Основная рабочая область */
+  #main-area { flex: 1; display: flex; position: relative; overflow: hidden; }
+  #canvas-container { flex: 1; display: flex; align-items: center; justify-content: center; background: #0d0f12; position: relative; }
+  canvas { image-rendering: pixelated; box-shadow: 0 0 25px rgba(0,0,0,0.8); cursor: crosshair; }
+
+  /* Боковая панель */
+  #sidebar {
+    width: 280px; background: #1e2229; border-left: 1px solid #2f3542;
+    display: flex; flex-direction: column; padding: 12px; gap: 12px; overflow-y: auto; z-index: 10;
+  }
+  .panel-box { background: #252a33; border: 1px solid #353b48; border-radius: 8px; padding: 10px; }
+  .panel-title { font-size: 13px; font-weight: bold; color: #f39c12; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+  .info-text { font-size: 12px; color: #a4b0be; line-height: 1.4; }
+  .kingdom-item { font-size: 12px; padding: 4px 0; border-bottom: 1px solid #2f3542; display: flex; justify-content: space-between; }
+  #log-box { height: 180px; overflow-y: auto; font-size: 11px; color: #ced6e0; display: flex; flex-direction: column; gap: 4px; }
+  .log-entry { padding: 3px 5px; background: #1e2229; border-radius: 4px; border-left: 2px solid #3498db; }
+
+  /* Нижняя панель инструментов */
+  #bottom-bar {
+    background: #1e2229; border-top: 1px solid #2f3542; padding: 8px 15px;
+    display: flex; flex-direction: column; gap: 8px; z-index: 10;
+  }
+  .tabs { display: flex; gap: 8px; align-items: center; }
+  .tools-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .brush-control { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div id="top-bar">
+  <div class="stats">
+    <div class="stat-badge" id="stat-year">📅 Год: 1 (Весна)</div>
+    <div class="stat-badge" id="stat-pop">👥 Население: 0</div>
+    <div class="stat-badge" id="stat-cities">🏘️ Поселений: 0</div>
+    <div class="stat-badge" id="stat-monsters">🐉 Существ: 0</div>
+  </div>
+  <div class="controls">
+    <button id="btn-pause" onclick="setSpeed(0)">⏸ Пауза</button>
+    <button id="btn-s1" class="speed-btn active" onclick="setSpeed(1)">▶ 1x</button>
+    <button id="btn-s3" class="speed-btn" onclick="setSpeed(3)">⏩ 3x</button>
+    <button id="btn-s6" class="speed-btn" onclick="setSpeed(6)">⏭ 6x</button>
+    <button class="new-world" onclick="generateWorld()">🌍 Новый мир</button>
+  </div>
+</div>
+
+<div id="main-area">
+  <div id="canvas-container">
+    <canvas id="worldCanvas"></canvas>
+  </div>
+
+  <div id="sidebar">
+    <div class="panel-box">
+      <div class="panel-title">👑 Королевства и Расы</div>
+      <div id="kingdoms-list" class="info-text">Нет цивилизаций</div>
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-title">🔍 Инспектор (Клик по карте)</div>
+      <div id="inspector-info" class="info-text">Выберите инструмент «Инспектор» и нажмите на существо или клетку мира.</div>
+    </div>
+
+    <div class="panel-box" style="flex:1; display:flex; flex-direction:column;">
+      <div class="panel-title">📜 Летопись мира</div>
+      <div id="log-box"></div>
+    </div>
+  </div>
+</div>
+
+<div id="bottom-bar">
+  <div class="tabs">
+    <button class="tab-btn active" onclick="selectTab('terrain', this)">⛰️ Ландшафт</button>
+    <button class="tab-btn" onclick="selectTab('civ', this)">👑 Цивилизации</button>
+    <button class="tab-btn" onclick="selectTab('nature', this)">🌲 Природа и Жизнь</button>
+    <button class="tab-btn" onclick="selectTab('magic', this)">☄️ Бедствия и Магия</button>
+    <button class="tab-btn" onclick="selectTool('inspect', this)">🔍 Инспектор</button>
+
+    <div class="brush-control">
+      <span>Кисть:</span>
+      <input type="range" id="brush-size" min="1" max="10" value="3" oninput="document.getElementById('brush-val').innerText = this.value">
+      <span id="brush-val">3</span>
+    </div>
+  </div>
+  <div class="tools-row" id="tools-container"></div>
+</div>
+
+<script>
+const canvas = document.getElementById('worldCanvas');
+const ctx = canvas.getContext('2d');
+
+// Размер сетки мира
+const COLS = 160;
+const ROWS = 100;
+let TILE_SIZE = 6;
+
+// Типы тайлов
+const TILES = {
+  DEEP_WATER: { id: 0, color: '#1b4f72', name: 'Глубокий океан', walkable: false },
+  WATER:      { id: 1, color: '#2980b9', name: 'Мелководье', walkable: false },
+  SAND:       { id: 2, color: '#f7dc6f', name: 'Песок', walkable: true },
+  GRASS:      { id: 3, color: '#2ecc71', name: 'Равнина', walkable: true },
+  FOREST:     { id: 4, color: '#1e8449', name: 'Лес', walkable: true },
+  MOUNTAIN:   { id: 5, color: '#7f8c8d', name: 'Горы', walkable: false },
+  SNOW:       { id: 6, color: '#ecf0f1', name: 'Заснеженные пики', walkable: false },
+  LAVA:       { id: 7, color: '#e74c3c', name: 'Лава', walkable: false },
+  SCORCHED:   { id: 8, color: '#2c3e50', name: 'Выжженная земля', walkable: true }
+};
+
+const RACES = {
+  human: { name: 'Люди', color: '#3498db', icon: '🧑', hp: 100, dmg: 12 },
+  elf:   { name: 'Эльфы', color: '#2ecc71', icon: '🧝', hp: 90, dmg: 15 },
+  orc:   { name: 'Орки', color: '#e74c3c', icon: '👹', hp: 140, dmg: 18 },
+  dwarf: { name: 'Дворфы', color: '#f39c12', icon: '🧔', hp: 130, dmg: 14 }
+};
+
+let grid = [];
+let units = [];
+let cities = [];
+let particles = [];
+let selectedUnit = null;
+
+let gameSpeed = 1;
+let tickCount = 0;
+let year = 1;
+const seasons = ['Весна', 'Лето', 'Осень', 'Зима'];
+
+let currentTab = 'terrain';
+let currentTool = 'grass';
+let isMouseDown = false;
+
+const toolCategories = {
+  terrain: [
+    { id: 'deep_water', label: '🌊 Океан' },
+    { id: 'water', label: '💧 Вода' },
+    { id: 'sand', label: '🏖️ Песок' },
+    { id: 'grass', label: '🟩 Равнина' },
+    { id: 'forest', label: '🌲 Лес' },
+    { id: 'mountain', label: '⛰️ Горы' },
+    { id: 'snow', label: '❄️ Снег' }
+  ],
+  civ: [
+    { id: 'human', label: '🧑 Люди' },
+    { id: 'elf', label: '🧝 Эльфы' },
+    { id: 'orc', label: '👹 Орки' },
+    { id: 'dwarf', label: '🧔 Дворфы' }
+  ],
+  nature: [
+    { id: 'sheep', label: '🐑 Овцы' },
+    { id: 'wolf', label: '🐺 Волки' },
+    { id: 'dragon', label: '🐉 Дракон' },
+    { id: 'rain', label: '🌧️ Дождь (Оживление)' }
+  ],
+  magic: [
+    { id: 'lightning', label: '⚡ Молния' },
+    { id: 'meteor', label: '☄️ Метеорит' },
+    { id: 'lava', label: '🌋 Лава' },
+    { id: 'nuke', label: '☢️ Бомба' },
+    { id: 'heal', label: '💖 Исцеление' }
+  ]
+};
+
+// Адаптация размера холста под экран
+function resizeCanvas() {
+  const container = document.getElementById('canvas-container');
+  const maxW = container.clientWidth - 20;
+  const maxH = container.clientHeight - 20;
+  TILE_SIZE = Math.max(4, Math.floor(Math.min(maxW / COLS, maxH / ROWS)));
+  canvas.width = COLS * TILE_SIZE;
+  canvas.height = ROWS * TILE_SIZE;
+}
+window.addEventListener('resize', resizeCanvas);
+
+// Генерация острова (шум + градиент от центра)
+function generateWorld() {
+  resizeCanvas();
+  grid = [];
+  units = [];
+  cities = [];
+  particles = [];
+  selectedUnit = null;
+  year = 1;
+  tickCount = 0;
+  document.getElementById('log-box').innerHTML = '';
+
+  const seed = Math.random() * 100;
+  for (let y = 0; y < ROWS; y++) {
+    let row = [];
+    for (let x = 0; x < COLS; x++) {
+      let nx = (x / COLS - 0.5) * 2;
+      let ny = (y / ROWS - 0.5) * 2;
+      let dist = Math.sqrt(nx * nx + ny * ny);
+
+      // Простой псевдо-шум
+      let n = Math.sin(x * 0.08 + seed) * Math.cos(y * 0.08 + seed) * 0.35 +
+              Math.sin(x * 0.2 - seed) * Math.sin(y * 0.2 + seed) * 0.15 +
+              (Math.random() - 0.5) * 0.08;
+      let height = 0.75 - dist * 0.85 + n;
+
+      let tile = TILES.DEEP_WATER;
+      if (height > 0.48) tile = TILES.SNOW;
+      else if (height > 0.35) tile = TILES.MOUNTAIN;
+      else if (height > 0.22) tile = TILES.FOREST;
+      else if (height > 0.05) tile = TILES.GRASS;
+      else if (height > -0.03) tile = TILES.SAND;
+      else if (height > -0.18) tile = TILES.WATER;
+
+      row.push({ ...tile });
+    }
+    grid.push(row);
+  }
+  addLog('Новый мир сотворён!');
+  updateUI();
+}
+
+function addLog(text) {
+  const box = document.getElementById('log-box');
+  const div = document.createElement('div');
+  div.className = 'log-entry';
+  div.innerText = `[Год ${year}] ${text}`;
+  box.prepend(div);
+  if (box.children.length > 40) box.lastChild.remove();
+}
+
+// Интерфейс вкладок
+function selectTab(tab, btn) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderTools();
+}
+
+function selectTool(tool, btn) {
+  currentTool = tool;
+  document.querySelectorAll('.tool-btn, .tab-btn').forEach(b => {
+

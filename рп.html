@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEON PIXEL BLASTER</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #070812;
+      --panel: rgba(13, 17, 36, 0.94);
+      --cyan: #00f5ff;
+      --pink: #ff2a85;
+      --yellow: #ffe600;
+      --green: #00ff88;
+      --purple: #b84dff;
+      --text: #eef6ff;
+      --muted: #8290c2;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 50% 15%, rgba(0, 245, 255, 0.14), transparent 45%),
+        radial-gradient(circle at 85% 80%, rgba(255, 42, 133, 0.14), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      font-family: 'Press Start 2P', monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      overflow: hidden;
+    }
+
+    .crt-overlay {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.025) 0px,
+        rgba(255, 255, 255, 0.025) 1px,
+        transparent 2px,
+        transparent 4px
+      );
+      z-index: 50;
+    }
+
+    body.no-crt .crt-overlay {
+      display: none;
+    }
+
+    .game-shell {
+      position: relative;
+      width: 100%;
+      max-width: 860px;
+      aspect-ratio: 16 / 10;
+      min-height: 480px;
+      border: 3px solid var(--cyan);
+      box-shadow:
+        0 0 20px rgba(0, 245, 255, 0.45),
+        inset 0 0 26px rgba(0, 245, 255, 0.12);
+      background: #080a17;
+      overflow: hidden;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      cursor: crosshair;
+    }
+
+    body.no-glow canvas {
+      filter: none !important;
+    }
+
+    /* HUD */
+    .hud {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 15;
+      font-size: 10px;
+      text-shadow: 0 0 8px currentColor;
+    }
+
+    .hud-group {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .hud-score { color: var(--cyan); }
+    .hud-wave { color: var(--purple); }
+    .hud-best { color: var(--yellow); }
+    .hud-energy { color: var(--green); }
+    .hud-lives { color: var(--pink); }
+
+    .hud-btn {
+      pointer-events: auto;
+      background: rgba(10, 14, 30, 0.9);
+      border: 2px solid var(--cyan);
+      color: var(--cyan);
+      font-family: inherit;
+      font-size: 9px;
+      padding: 6px 9px;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(0, 245, 255, 0.35);
+    }
+
+    .hud-btn:hover {
+      background: rgba(0, 245, 255, 0.18);
+    }
+
+    /* Screens / Overlays */
+    .screen {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 8, 18, 0.88);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 30;
+      text-align: center;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    .title {
+      font-size: clamp(18px, 3.5vw, 32px);
+      line-height: 1.4;
+      color: var(--cyan);
+      text-shadow:
+        0 0 10px var(--cyan),
+        0 0 26px rgba(0, 245, 255, 0.75),
+        0 0 46px rgba(255, 42, 133, 0.45);
+      margin-bottom: 10px;
+      letter-spacing: 2px;
+    }
+
+    .title span {
+      color: var(--pink);
+      text-shadow:
+        0 0 10px var(--pink),
+        0 0 26px rgba(255, 42, 133, 0.85);
+    }
+
+    .subtitle {
+      font-size: 9px;
+      color: var(--muted);
+      margin-bottom: 22px;
+      line-height: 1.75;
+    }
+
+    .menu-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      width: 100%;
+      max-width: 310px;
+    }
+
+    .btn {
+      font-family: inherit;
+      font-size: 11px;
+      padding: 12px 14px;
+      background: var(--panel);
+      color: var(--text);
+      border: 2px solid var(--cyan);
+      cursor: pointer;
+      box-shadow: 0 0 12px rgba(0, 245, 255, 0.25);
+      transition: transform 0.07s, box-shadow 0.15s, background 0.15s;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: rgba(0, 245, 255, 0.15);
+      box-shadow: 0 0 18px rgba(0, 245, 255, 0.55);
+      transform: translateY(-2px);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn.primary {
+      border-color: var(--pink);
+      box-shadow: 0 0 16px rgba(255, 42, 133, 0.45);
+    }
+
+    .btn.primary:hover:not(:disabled) {
+      background: rgba(255, 42, 133, 0.24);
+      box-shadow: 0 0 24px rgba(255, 42, 133, 0.8);
+    }
+
+    .btn.daily {
+      border-color: var(--yellow);
+      color: var(--yellow);
+      box-shadow: 0 0 14px rgba(255, 230, 0, 0.35);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      border-color: var(--muted);
+      color: var(--muted);
+      box-shadow: none;
+    }
+
+    .badge-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: var(--yellow);
+      box-shadow: 0 0 8px var(--yellow);
+      margin-left: 7px;
+      vertical-align: middle;
+    }
+
+    .panel-box {
+      width: 100%;
+      max-width: 500px;
+      background: var(--panel);
+      border: 2px solid var(--cyan);
+      box-shadow: 0 0 22px rgba(0, 245, 255, 0.25);
+      padding: 18px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      color: var(--yellow);
+      text-shadow: 0 0 10px rgba(255, 230, 0, 0.5);
+      margin-bottom: 14px;
+    }
+
+    /* Daily Rewards */
+    .days-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .day-card {
+      border: 2px solid #2b3461;
+      background: rgba(9, 12, 26, 0.92);
+      padding: 7px 3px;
+      font-size: 7px;
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 74px;
+    }
+
+    .day-card.claimed {
+      border-color: var(--green);
+      color: var(--green);
+      opacity: 0.72;
+    }
+
+    .day-card.today {
+      border-color: var(--yellow);
+      color: var(--yellow);
+      box-shadow: 0 0 12px rgba(255, 230, 0, 0.45);
+    }
+
+    .status-text {
+      font-size: 8px;
+      color: var(--green);
+      min-height: 22px;
+      line-height: 1.6;
+      margin-bottom: 10px;
+      text-shadow: 0 0 8px rgba(0, 255, 136, 0.45);
+    }
+
+    /* Settings */
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 9px;
+      text-align: left;
+    }
+
+    .setting-row:last-child {
+      border-bottom: none;
+    }
+
+    .toggle-btn {
+      font-family: inherit;
+      font-size: 8px;
+      padding: 7px 10px;
+      border: 2px solid var(--cyan);
+      background: rgba(0, 245, 255, 0.16);
+      color: var(--cyan);
+      cursor: pointer;
+      min-width: 72px;
+    }
+
+    .toggle-btn.off {
+      border-color: var(--muted);
+      background: transparent;
+      color: var(--muted);
+    }
+
+    select.pixel-select {
+      font-family: inherit;
+      font-size: 8px;
+      padding: 7px 8px;
+      background: #0b0e20;
+      color: var(--cyan);
+      border: 2px solid var(--cyan);
+      cursor: pointer;
+    }
+
+    .controls-hint {
+      margin-top: 14px;
+      font-size: 8px;
+      color: var(--muted);
+      line-height: 1.75;
+    }
+
+    @media (max-width: 640px) {
+      .days-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .hud {
+        font-size: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="crt-overlay"></div>
+
+  <div class="game-shell">
+    <!-- HUD -->
+    <div class="hud">
+      <div class="hud-group">
+        <div class="hud-score">ОЧКИ: <span id="hudScore">0</span></div>
+        <div class="hud-wave">ВОЛНА: <span id="hudWave">1</span></div>
+        <div class="hud-best">РЕКОРД: <span id="hudBest">0</span></div>
+        <div class="hud-energy">ЭНЕРГИЯ: <span id="hudEnergy">0</span></div>
+        <div class="hud-lives">ЖИЗНИ: <span id="hudLives">♥♥♥</span></div>
+      </div>
+      <div class="hud-group">
+        <button class="hud-btn" id="btnPause">ПАУЗА</button>
+        <button class="hud-btn" id="btnToMenu">МЕНЮ</button>
+      </div>
+    </div>
+
+    <!-- Canvas -->
+    <canvas id="gameCanvas" width="320" height="200"></canvas>
+
+    <!-- MAIN MENU -->
+    <div class="screen active" id="menuScreen">
+      <div class="title">NEON <span>PIXEL</span> BLASTER</div>
+      <div class="subtitle">
+        УНИЧТОЖАЙ НЕОНОВЫЕ ДРОНЫ, СОБИРАЙ ЭНЕРГИЮ И УСИЛЕНИЯ<br>
+        И ПЕРЕЖИВИ МАКСИМУМ ВОЛН
+      </div>
+      <div class="menu-stack">
+        <button class="btn primary" id="btnPlay">ИГРАТЬ</button>
+        <button class="btn daily" id="btnOpenDaily">
+          ЕЖЕДНЕВНЫЙ БОНУС <span class="badge-dot" id="dailyDot"></span>
+        </button>
+        <button class="btn" id="btnOpenSettings">НАСТРОЙКИ</button>
+      </div>
+      <div class="controls-hint">
+        ДВИЖЕНИЕ: WASD / СТРЕЛКИ<br>
+        СТРЕЛЬБА: ЛКМ / ПРОБЕЛ (АВТО-ОГОНЬ В НАСТРОЙКАХ)<br>
+        P / ESC — ПАУЗА
+      </div>
+    </div>
+
+    <!-- DAILY REWARDS -->
+    <div class="screen" id="dailyScreen">
+      <div class="panel-box">
+        <div class="panel-title">ЕЖЕДНЕВНЫЕ БОНУСЫ (СЕРИЯ: <span id="streakVal">0</span> ДН.)</div>
+        <div class="days-grid" id="daysGrid"></div>
+        <div class="status-text" id="dailyStatus"></div>
+        <button class="btn daily" style="width: 100%;" id="btnClaimDaily">ЗАБРАТЬ НАГРАДУ</button>
+      </div>
+      <button class="btn" style="max-width: 220px; width: 100%;" data-back="menuScreen">НАЗАД В МЕНЮ</button>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="screen" id="settingsScreen">
+      <div class="panel-box">
+        <div class="panel-title">НАСТРОЙКИ</div>
+
+        <div class="setting-row">
+          <span>ЗВУКОВЫЕ ЭФФЕКТЫ</span>
+          <button class="toggle-btn" id="toggleSound">ВКЛ</button>
+        </div>
+
+        <div class="setting-row">
+          <span>АВТО-СТРЕЛЬБА</span>
+          <button class="toggle-btn" id="toggleAutoFire">ВЫКЛ</button>
+        </div>
+
+        <div class="setting-row">
+          <span>НЕОНОВОЕ СВЕЧЕНИЕ</span>
+          <button class="toggle-btn" id="toggleGlow">ВКЛ</button>
+        </div>
+
+        <div class="setting-row">
+          <span>CRT-СКАНЛАЙНЫ</span>
+          <button class="toggle-btn" id="toggleCrt">ВКЛ</button>
+        </div>
+
+        <div class="setting-row">
+          <span>СЛОЖНОСТЬ</span>
+          <select class="pixel-select" id="selectDiff">
+            <option value="chill">СПОКОЙНАЯ</option>
+            <option value="normal" selected>НОРМАЛЬНАЯ</option>
+            <option value="hyper">ГИПЕР-НЕ
